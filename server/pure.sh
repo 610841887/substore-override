@@ -30,8 +30,9 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 MODE="${1:-${MODE:-}}"
 AUTO_YES="${AUTO_YES:-0}"
 if [[ "$MODE" == --help || "$MODE" == -h ]]; then
-    printf '%s\n' '用法：sudo bash pure.sh [1|2|3|4|5|6|uninstall]' \
+    printf '%s\n' '用法：sudo bash pure.sh [1|2|3|4|5|6|uninstall|edit-relay]' \
         '3 部署家宽 Hysteria2 落地，1 和 2 支持粘贴 Hysteria2 出站链接。' \
+        '8 或 edit-relay 编辑已部署的 Hysteria2 中转。' \
         'uninstall 卸载本脚本安装的完整实例。'
     exit 0
 fi
@@ -409,8 +410,9 @@ if [ -z "$MODE" ]; then
     printf "  ${GREEN}[4]${R} ${WHITE}一键导出所有节点链接 & 二维码${R} ${CYAN}· 只读${R}\n"
     printf "  ${GREEN}[5]${R} ${WHITE}本机家宽 / 商宽 / 机房 IP 与环境快检${R} ${SKY}· 只读 · 不测流媒体${R}\n"
     printf "  ${GREEN}[6]${R} ${WHITE}REALITY 优选 SNI 测速与域名四重体检${R}\n"
-    printf "  ${GREEN}[7]${R} ${WHITE}完整卸载本脚本安装的实例${R}\n\n"
-    read -rp "$(printf "${YELLOW}  请输入方案编号 [1-7] (回车默认 1，输入 0/q/exit 退出): ${R}")" MODE || exit 1
+    printf "  ${GREEN}[7]${R} ${WHITE}完整卸载本脚本安装的实例${R}\n"
+    printf "  ${GREEN}[8]${R} ${WHITE}编辑已有 Hysteria2 中转${R} ${CYAN}· 粘贴新落地链接${R}\n\n"
+    read -rp "$(printf "${YELLOW}  请输入方案编号 [1-8] (回车默认 1，输入 0/q/exit 退出): ${R}")" MODE || exit 1
     check_exit_input "$MODE"
     MODE="${MODE:-1}"
 fi
@@ -430,6 +432,7 @@ RES_SS_PASS=""
 HY2_TARGET_JSON=""
 HY2_HOST=""
 HY2_PUBLIC_PORT=""
+HY2_EDIT_TAG=""
 
 verify_reality_sni() {
     local target_sni="$1"
@@ -815,8 +818,50 @@ HY2PY
     echo '  [已配置] 本批节点使用 Hysteria2 家宽出站。'
 }
 
-prompt_relay() {
+prompt_hy2_link() {
     local pasted
+    read -rsp '请粘贴落地机生成的 hysteria2:// 链接：' pasted
+    printf '\n'
+    configure_hy2_relay "$pasted"
+}
+
+select_hy2_outbound() {
+    local tag endpoint names selection list="$SCRIPT_TMPDIR/hy2-outbounds"
+    local tags=()
+    python3 - "$NEXT_DIR/config.json" << 'HY2LISTPY' > "$list"
+import json, re, sys
+
+with open(sys.argv[1], encoding="utf-8") as file:
+    config = json.load(file)
+rules = config.get("routing", {}).get("rules", [])
+for outbound in config.get("outbounds", []):
+    tag = outbound.get("tag", "")
+    if outbound.get("protocol") != "hysteria" or not re.fullmatch(r"out-res-[a-zA-Z0-9_-]+", tag):
+        continue
+    binding = [
+        str(name) for rule in rules if rule.get("outboundTag") == tag
+        for field in ("user", "inboundTag") for name in rule.get(field, [])
+    ]
+    if binding:
+        settings = outbound["settings"]
+        address = settings["address"]
+        endpoint = f"[{address}]" if ":" in address else address
+        names = re.sub(r"[\x00-\x1f\x7f]", " ", ", ".join(binding))
+        print(tag, f"{endpoint}:{settings['port']}", names, sep="\t")
+HY2LISTPY
+    [ -s "$list" ] || die '这个实例没有已绑定的 Hysteria2 中转出站。'
+    while IFS=$'\t' read -r tag endpoint names; do
+        tags+=("$tag")
+        printf '  [%d] %s · 当前落地 %s\n' "${#tags[@]}" "$names" "$endpoint"
+    done < "$list"
+    read -rp "选择要修改的中转 [1-${#tags[@]}]（回车默认 1）：" selection
+    selection="${selection:-1}"
+    [[ "$selection" =~ ^[0-9]{1,5}$ ]] &&
+        (( 10#$selection >= 1 && 10#$selection <= ${#tags[@]} )) || die '无效中转编号。'
+    HY2_EDIT_TAG="${tags[$((10#$selection - 1))]}"
+}
+
+prompt_relay() {
     RES_PROTO="ss"
     RES_USER=""
     read -rp "是否给这批新客户绑定后端家宽 / 住宅代理落地？[y/N]: " ENABLE_RELAY
@@ -825,9 +870,7 @@ prompt_relay() {
         printf "  ${GREEN}[1]${R} SS-2022  ${GREEN}[2]${R} SOCKS5 / HTTP  ${GREEN}[3]${R} 粘贴 Hysteria2 链接\n"
         read -rp "请选择对接方式 [1-3] (回车默认 1): " _rm
         if [[ "$_rm" == 3 ]]; then
-            read -rsp '请粘贴家宽机的 hysteria2:// 链接：' pasted
-            printf '\n'
-            configure_hy2_relay "$pasted"
+            prompt_hy2_link
             return
         fi
         if [ "${_rm:-1}" = "2" ]; then
@@ -898,7 +941,7 @@ SSPY
     fi
 }
 
-if [[ "$MODE" =~ ^[123]$ ]]; then
+if [[ "$MODE" =~ ^[1238]$ || "$MODE" == edit-relay ]]; then
     for required in curl python3 sha256sum; do
         command -v "$required" >/dev/null || die "部署需要 ${required}。"
     done
@@ -1071,7 +1114,7 @@ case "$MODE" in
         else
             read -rp 'Hysteria2 本机 UDP 监听端口 [8443]：' LISTEN_PORT
             LISTEN_PORT="${LISTEN_PORT:-8443}"
-            read -rp "中转机可访问的落地 IP 或域名 [$SERVER_IP]：" HY2_HOST
+            read -rp "本机的落地 IP 或域名（用于生成给中转机粘贴的 Hy2 链接）[$SERVER_IP]：" HY2_HOST
             HY2_HOST="${HY2_HOST:-$SERVER_IP}"
             read -rp "公网 UDP 端口 [$LISTEN_PORT]：" HY2_PUBLIC_PORT
             HY2_PUBLIC_PORT="${HY2_PUBLIC_PORT:-$LISTEN_PORT}"
@@ -1385,8 +1428,12 @@ ISPPY
         uninstall_all
         exit 0
         ;;
+    8|edit-relay)
+        MODE=8
+        [ -f "$XRAY_CFG" ] || die '请在线路中转机上运行，当前实例还没有已部署的配置。'
+        ;;
     *)
-        die "无效编号 ${MODE}，请选择 1 到 7。"
+        die "无效编号 ${MODE}，请选择 1 到 8。"
         ;;
 esac
 
@@ -1394,22 +1441,25 @@ if [[ "$AUTO_YES" == 1 && "$MODE" == 1 && "$SUBMODE" != 3 && -n "${HY2_LINK:-}" 
     configure_hy2_relay "$HY2_LINK"
 fi
 prepare_installation
+if [[ "$MODE" == 8 ]]; then
+    select_hy2_outbound
+    prompt_hy2_link
+fi
 
 echo '[2/3] 生成并校验 Xray 配置。'
 install -m 600 /dev/null "$RESULT_FILE"
 MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" \
 ENABLE_MLDSA65="$ENABLE_MLDSA65" ENABLE_ANTISTEAL="${ENABLE_ANTISTEAL:-n}" VLESS_ENC_AUTH="${VLESS_ENC_AUTH:-x25519}" CF_DOMAIN="$CF_DOMAIN" ENABLE_RELAY="$ENABLE_RELAY" \
 RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
-HY2_TARGET_JSON="$HY2_TARGET_JSON" HY2_HOST="$HY2_HOST" HY2_PUBLIC_PORT="$HY2_PUBLIC_PORT" \
+HY2_TARGET_JSON="$HY2_TARGET_JSON" HY2_HOST="$HY2_HOST" HY2_PUBLIC_PORT="$HY2_PUBLIC_PORT" HY2_EDIT_TAG="$HY2_EDIT_TAG" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
 SERVER_IP="$SERVER_IP" XRAY_BIN="$NEXT_DIR/xray" XRAY_CFG="$NEXT_DIR/config.json" XRAY_LOCATION_ASSET="$NEXT_DIR/assets" \
 python3 - << 'GENPY' > "$RESULT_FILE"
-import os, json, uuid, secrets, subprocess, urllib.parse, base64, re, ssl, hashlib, ipaddress
+import os, json, uuid, secrets, subprocess, urllib.parse, base64, re, ssl, hashlib, ipaddress, sys
 os.umask(0o077)
 
 mode = os.environ["MODE"]
 submode = os.environ["SUBMODE"]
-port = int(os.environ["LISTEN_PORT"])
 sni = os.environ["REALITY_SNI"]
 use_pq = os.environ.get("ENABLE_MLDSA65", "n").lower() == "y"
 use_antisteal = os.environ.get("ENABLE_ANTISTEAL", "n").lower() == "y"
@@ -1435,6 +1485,51 @@ cfg_path = os.environ["XRAY_CFG"]
 meta_path = os.path.join(os.path.dirname(cfg_path), ".client_meta.json")
 
 cfg = json.load(open(cfg_path, encoding="utf-8")) if os.path.exists(cfg_path) else {}
+
+def set_hy2_target(outbound, destination):
+    outbound["protocol"] = "hysteria"
+    outbound.setdefault("settings", {}).update(
+        version=2, address=destination["address"], port=destination["port"],
+    )
+    stream = outbound.setdefault("streamSettings", {})
+    stream.update(network="hysteria", security="tls")
+    stream.setdefault("hysteriaSettings", {}).update(version=2, auth=destination["password"])
+    tls = stream.setdefault("tlsSettings", {})
+    tls.update(serverName=destination["sni"], alpn=["h3"])
+    tls.pop("allowInsecure", None)
+    if destination["pin"]:
+        tls["pinnedPeerCertSha256"] = destination["pin"]
+    else:
+        tls.pop("pinnedPeerCertSha256", None)
+    return outbound
+
+def save_config():
+    tmp_cfg = os.path.join(os.path.dirname(cfg_path), "config.new.json")
+    with open(tmp_cfg, "w", encoding="utf-8") as file:
+        json.dump(cfg, file, indent=2, ensure_ascii=False)
+    os.chmod(tmp_cfg, 0o600)
+    subprocess.check_call([xray_bin, "run", "-test", "-config", tmp_cfg], stdout=sys.stderr)
+    if os.path.exists(cfg_path):
+        os.replace(cfg_path, cfg_path + ".bak")
+    os.replace(tmp_cfg, cfg_path)
+
+if mode == "8":
+    selected = next((
+        outbound for outbound in cfg.get("outbounds", [])
+        if outbound.get("protocol") == "hysteria" and outbound.get("tag") == os.environ["HY2_EDIT_TAG"]
+    ), None)
+    if selected is None:
+        raise SystemExit("找不到选中的 Hysteria2 出站。")
+    previous = json.dumps(selected, sort_keys=True)
+    set_hy2_target(selected, hy2)
+    if json.dumps(selected, sort_keys=True) == previous:
+        print("RESULT_TYPE=HY2_ALREADY_SET")
+    else:
+        save_config()
+        print("RESULT_TYPE=HY2_REPLACED")
+    raise SystemExit(0)
+
+port = int(os.environ["LISTEN_PORT"])
 meta = json.load(open(meta_path, encoding="utf-8")) if os.path.exists(meta_path) else {}
 
 cfg["log"] = {"access": "none", "error": "", "loglevel": "warning", "dnsLog": False}
@@ -1758,17 +1853,7 @@ if relay_valid:
     else:
         ob_tag = f"out-res-{tag}"
     if res_proto == "hy2":
-        tls = {"serverName": hy2["sni"], "alpn": ["h3"]}
-        if hy2["pin"]:
-            tls["pinnedPeerCertSha256"] = hy2["pin"]
-        outbounds.append({
-            "tag": ob_tag, "protocol": "hysteria",
-            "settings": {"version": 2, "address": hy2["address"], "port": hy2["port"]},
-            "streamSettings": {
-                "network": "hysteria", "security": "tls", "tlsSettings": tls,
-                "hysteriaSettings": {"version": 2, "auth": hy2["password"]},
-            },
-        })
+        outbounds.append(set_hy2_target({"tag": ob_tag}, hy2))
     elif res_proto in ("socks", "http"):
         srv = {"address": res_ip, "port": int(res_port)}
         if res_user:
@@ -1796,15 +1881,7 @@ cfg["inbounds"] = inbounds
 cfg["outbounds"] = outbounds
 cfg.setdefault("routing", {}).update(domainStrategy="AsIs", rules=guard_rules + custom_rules)
 
-tmp_cfg = (cfg_path[:-5] + ".new.json") if cfg_path.endswith(".json") else (cfg_path + ".new.json")
-with open(tmp_cfg, "w", encoding="utf-8") as f:
-    json.dump(cfg, f, indent=2, ensure_ascii=False)
-os.chmod(tmp_cfg, 0o600)
-import sys
-subprocess.check_call([xray_bin, "run", "-test", "-config", tmp_cfg], stdout=sys.stderr)
-if os.path.exists(cfg_path):
-    os.replace(cfg_path, cfg_path + ".bak")
-os.replace(tmp_cfg, cfg_path)
+save_config()
 with open(meta_path, "w", encoding="utf-8") as f:
     json.dump(meta, f, indent=2, ensure_ascii=False)
 os.chmod(meta_path, 0o600)
@@ -1818,6 +1895,10 @@ if share_link:
     print("SHARE_LINK=" + share_link)
 GENPY
 
+if grep -Fxq 'RESULT_TYPE=HY2_ALREADY_SET' "$RESULT_FILE"; then
+    echo '  该中转已使用这条落地链接。'
+    exit 0
+fi
 activate_installation
 echo ""
 echo "=================================================================="
@@ -1825,8 +1906,10 @@ echo "  [成功] $XRAY_SERVICE 已校验并启动。"
 echo "  配置文件路径: ${XRAY_CFG}（随时可直接手改 JSON）"
 if [ -f "$RESULT_FILE" ]; then
     SHARE_URL=$(grep "^SHARE_LINK=" "$RESULT_FILE" | cut -d'=' -f2- || true)
-    if grep -q "^RESULT_TYPE=RESIDENTIAL_HY2" "$RESULT_FILE"; then
-        echo "  在落地机放行中转机访问 ${LISTEN_PORT}/UDP。将下一行粘贴到中转脚本。"
+    if grep -q "^RESULT_TYPE=HY2_REPLACED" "$RESULT_FILE"; then
+        echo '  已更新所选中转的 Hysteria2 落地，客户端可用现有 VLESS 节点重连。'
+    elif grep -q "^RESULT_TYPE=RESIDENTIAL_HY2" "$RESULT_FILE"; then
+        echo "  在落地机放行中转机访问 ${LISTEN_PORT}/UDP。下面是带落地机地址的 Hy2 链接，复制给中转机。"
         printf '%s\n' "$SHARE_URL"
     elif grep -q "^RESULT_TYPE=RESIDENTIAL_SS" "$RESULT_FILE"; then
         echo "------------------------------------------------------------------"
