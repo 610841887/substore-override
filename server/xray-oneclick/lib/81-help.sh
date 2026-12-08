@@ -2,7 +2,7 @@
 # Help text and version output.
 
 show_help() {
-    sed -E 's/(^|[[:space:]])ike([[:space:]]|$)/\1ike-relay\2/g' <<'EOF'
+    cat <<'EOF'
 Xray-OneClick 命令帮助
 
 常用命令:

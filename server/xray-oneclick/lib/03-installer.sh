@@ -1,9 +1,34 @@
 #!/usr/bin/env bash
 # Installer self-deployment: ike shortcut and lib/ sync.
 
+render_installer_shortcut() {
+    cat <<EOF
+#!/bin/bash
+if [[ ! -f "$INSTALLER_PATH" ]]; then
+    echo "未找到安装器脚本 $INSTALLER_PATH，请重新上传 install.sh 并执行安装。" >&2
+    exit 1
+fi
+exec bash "$INSTALLER_PATH" "\$@"
+EOF
+}
+
+installer_owns_shortcut() {
+    [[ -f "$1" && ! -L "$1" ]] && render_installer_shortcut | cmp -s - "$1"
+}
+
 install_shortcut() {
     local script_source="${IKE_SCRIPT_PATH:-${IKE_INSTALLER_DIR}/install.sh}"
     local source_lib destination_lib tmp_installer tmp_shortcut tmp_lib old_lib module
+    local existing legacy_shortcut="${SHORTCUT_PATH%/*}/ike-relay"
+
+    existing="$SHORTCUT_PATH"
+    if [[ ! -e "$existing" && ! -L "$existing" ]]; then
+        existing="$(command -v "${SHORTCUT_PATH##*/}" || true)"
+    fi
+    if [[ -n "$existing" ]] && ! installer_owns_shortcut "$existing"; then
+        err "[脚本] 快捷命令已被占用: $existing"
+        return 1
+    fi
 
     script_source="$(readlink -f "$script_source" 2>/dev/null || printf '%s' "$script_source")"
 
@@ -76,31 +101,20 @@ install_shortcut() {
         fi
     fi
 
-    tmp_shortcut="$(mktemp "${SHORTCUT_PATH}.tmp.XXXXXX")" || return 1
-    if ! cat >"$tmp_shortcut" <<EOF
-#!/bin/bash
-if [[ ! -f "$INSTALLER_PATH" ]]; then
-    echo "未找到安装器脚本 $INSTALLER_PATH，请重新上传 install.sh 并执行安装。" >&2
-    exit 1
-fi
-exec bash "$INSTALLER_PATH" "\$@"
-EOF
-    then
+    if installer_owns_shortcut "$SHORTCUT_PATH"; then
+        [[ -x "$SHORTCUT_PATH" ]] || chmod 755 "$SHORTCUT_PATH" || return 1
+    else
+        tmp_shortcut="$(mktemp "${SHORTCUT_PATH}.tmp.XXXXXX")" || return 1
+        if ! render_installer_shortcut >"$tmp_shortcut" || ! chmod 755 "$tmp_shortcut" ||
+            ! ln -T -- "$tmp_shortcut" "$SHORTCUT_PATH"; then
+            rm -f "$tmp_shortcut"
+            return 1
+        fi
         rm -f "$tmp_shortcut"
-        return 1
     fi
-    chmod 755 "$tmp_shortcut" || {
-        rm -f "$tmp_shortcut"
-        return 1
-    }
-    if [[ -x "$SHORTCUT_PATH" ]] && cmp -s "$tmp_shortcut" "$SHORTCUT_PATH"; then
-        rm -f "$tmp_shortcut"
-        return
+    if [[ "$legacy_shortcut" != "$SHORTCUT_PATH" ]] && installer_owns_shortcut "$legacy_shortcut"; then
+        rm -f -- "$legacy_shortcut" || info "[脚本] 旧快捷命令清理失败: $legacy_shortcut"
     fi
-    mv "$tmp_shortcut" "$SHORTCUT_PATH" || {
-        rm -f "$tmp_shortcut"
-        return 1
-    }
 }
 
 update_installer_scripts() (

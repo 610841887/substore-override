@@ -4,7 +4,7 @@
 render_menu() {
     clear 2>/dev/null || true
     echo -e "${GREEN}==============================================${PLAIN}"
-    echo -e "${GREEN}   Xray-OneClick 中转版 (ike-relay)          ${PLAIN}"
+    echo -e "${GREEN}   Xray-OneClick 中转版 (ike)                ${PLAIN}"
     echo -e "${GREEN}==============================================${PLAIN}"
     echo -e "系统: ${YELLOW}$OS_TYPE${PLAIN} | 初始化: ${YELLOW}$INIT_SYSTEM${PLAIN} | 架构: ${YELLOW}$ARCH${PLAIN}"
     echo -e "----------------------------------------------"

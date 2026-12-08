@@ -207,7 +207,7 @@ print_hy2_relay_result() {
 run_hy2_relay_command() {
     local action="${1:-show}" url HY2_RELAY_OUTBOUND
     if [[ $# -gt 1 ]]; then
-        err "用法: ike-relay relay set|show"
+        err "用法: ike relay set|show"
         return 1
     fi
     case "$action" in
@@ -255,7 +255,7 @@ run_hy2_relay_command() {
             fi
             ;;
         *)
-            err "用法: ike-relay relay set|show"
+            err "用法: ike relay set|show"
             return 1
             ;;
     esac

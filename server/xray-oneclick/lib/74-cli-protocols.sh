@@ -395,7 +395,7 @@ run_enc_xhttp_command() {
 
 show_hysteria2_usage() {
     cat <<'EOF'
-用法: ike-relay hysteria2 <install|show|remove|rotate-cert|rotate-credentials> [选项]
+用法: ike hysteria2 <install|show|remove|rotate-cert|rotate-credentials> [选项]
 
   install              安装 Hysteria2 (QUIC/TLS 自签证书 + Salamander obfs)
     --port N           指定 UDP 端口 (首装默认 443)

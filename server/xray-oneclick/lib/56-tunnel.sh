@@ -2021,12 +2021,12 @@ Xray-OneClick Tunnel 部署包
 
 curl -fsSL ${RAW_SCRIPT_URL} -o install.sh
 XRAY_ONECLICK_YES=1 bash install.sh bootstrap
-ike-relay tunnel import /root/tunnels.json
+ike tunnel import /root/tunnels.json
 
 也可以使用非交互导入:
 
-ike-relay tunnel import /root/tunnels.json --yes
-ike-relay tunnel bundle import /root/xray-tunnel-bundle-YYYYmmddHHMMSS --yes
+ike tunnel import /root/tunnels.json --yes
+ike tunnel bundle import /root/xray-tunnel-bundle-YYYYmmddHHMMSS --yes
 
 说明:
 - --yes 遇到 tag 冲突时会自动改名。

@@ -181,14 +181,19 @@ test_keep_config_uninstall_scope() (
     printf '%s\n' '{}' >"$CONFIG_FILE"
     printf '%s\n' '{}' >"$STATE_FILE"
     printf '%s\n' xray >"$BIN_PATH"
-    printf '%s\n' ike >"$SHORTCUT_PATH"
+    render_installer_shortcut >"$SHORTCUT_PATH"
+    render_installer_shortcut >"${SHORTCUT_PATH%/*}/ike-relay"
     printf '%s\n' asset >"${ASSET_DIR}/geoip.dat"
     printf '%s\n' installer >"$INSTALLER_PATH"
 
     run_uninstall_command --keep-config --yes >/dev/null || fail "keep-config 卸载失败"
     [[ -f "$CONFIG_FILE" && -f "$STATE_FILE" ]] || fail "keep-config 卸载误删配置或 state"
-    [[ ! -e "$BIN_PATH" && ! -e "$SHORTCUT_PATH" && ! -e "$ASSET_DIR" && ! -e "$INSTALLER_DIR" ]] ||
+    [[ ! -e "$BIN_PATH" && ! -e "$SHORTCUT_PATH" && ! -e "${SHORTCUT_PATH%/*}/ike-relay" &&
+       ! -e "$ASSET_DIR" && ! -e "$INSTALLER_DIR" ]] ||
         fail "keep-config 卸载未清理程序或资源目录"
+    printf '%s\n' 'external ike' >"$SHORTCUT_PATH"
+    run_uninstall_command --keep-config --yes >/dev/null || fail "存在第三方 ike 时卸载失败"
+    [[ "$(cat "$SHORTCUT_PATH")" == 'external ike' ]] || fail "卸载删除了其他项目的 ike"
     echo "[OK] keep-config 卸载范围"
 )
 
@@ -578,13 +583,14 @@ test_update_installer_scripts() (
     local IKE_INSTALLER_DIR="$REPO_ROOT" IKE_SCRIPT_PATH="$REPO_ROOT/install.sh"
     INSTALLER_DIR="$root/installed"
     INSTALLER_PATH="$INSTALLER_DIR/install.sh"
-    SHORTCUT_PATH="$root/bin/ike-relay"
+    SHORTCUT_PATH="$root/bin/ike"
     CONFIG_DIR="$root/config"
     CONFIG_FILE="$CONFIG_DIR/config.json"
     prefix="substore-override-main/$IKE_SUBDIR"
     mkdir -p "$root/package/$prefix" "$CONFIG_DIR"
     printf '%s\n' '{"config":"running"}' >"$CONFIG_FILE"
     install_shortcut
+    mv -- "$SHORTCUT_PATH" "$root/bin/ike-relay"
     cp -a "$REPO_ROOT/install.sh" "$REPO_ROOT/lib" "$root/package/$prefix/"
     printf '\n# Fixture update from the repository archive.\n' >>"$root/package/$prefix/lib/81-help.sh"
     archived="$root/update.tar.gz"
@@ -605,12 +611,14 @@ test_update_installer_scripts() (
     fi
     cmp -s "$REPO_ROOT/lib/81-help.sh" "$INSTALLER_DIR/lib/81-help.sh" ||
         fail "发布失败后没有恢复旧版管理脚本"
+    [[ -x "$root/bin/ike-relay" && ! -e "$SHORTCUT_PATH" ]] || fail "脚本更新失败后没有保留旧入口"
     unset -f mv
 
     run_installer_action update-script >/dev/null || fail "从本仓库更新管理脚本失败"
     cmp -s "$root/package/$prefix/lib/81-help.sh" "$INSTALLER_DIR/lib/81-help.sh" ||
         fail "更新后模块不是仓库中的版本"
     "$SHORTCUT_PATH" --help >/dev/null || fail "更新后快捷命令无法启动"
+    [[ ! -e "$root/bin/ike-relay" ]] || fail "旧快捷命令仍存在"
     [[ "$(cat "$CONFIG_FILE")" == '{"config":"running"}' ]] || fail "更新管理脚本改变了代理配置"
     echo "[OK] 本仓库更新来源、失败回滚、快捷命令与配置保留"
 )
@@ -630,7 +638,12 @@ test_installer_creates_only_primary_shortcut() {
     [[ -x "$SHORTCUT_PATH" ]] || fail "主快捷命令不可执行"
     IKE_INSTALLER_DIR="$INSTALLER_DIR"
     install_shortcut || fail "从已安装目录重复部署快捷命令失败"
-    echo "[OK] 安装器单一快捷命令"
+    printf '%s\n' 'external ike' >"$SHORTCUT_PATH"
+    if install_shortcut >/dev/null 2>&1; then
+        fail "安装器覆盖了其他项目的 ike"
+    fi
+    [[ "$(cat "$SHORTCUT_PATH")" == 'external ike' ]] || fail "安装器修改了其他项目的 ike"
+    echo "[OK] 安装器单一快捷命令与同名保护"
 }
 
 test_tunnel_exports_are_unique_and_complete() (

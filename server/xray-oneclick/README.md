@@ -18,19 +18,19 @@ curl -fsSL https://raw.githubusercontent.com/610841887/substore-override/main/se
 
 在云防火墙放行线路机的 VLESS **TCP** 端口。落地机使用 Hy2 时放行其 **UDP** 端口，使用 SS2022 时在同一端口放行 **TCP 和 UDP**。端口已被现有节点使用时，为本版选择空闲端口。
 
-快捷命令是 `ike-relay`。下文保留的上游命令示例中，将 `ike` 换成 `ike-relay`。本版服务名是 `xray-oneclick-relay`，脚本和配置使用独立目录。
+输入 `ike` 打开管理菜单。本版服务名是 `xray-oneclick-relay`，脚本和配置使用独立目录。
 
 Xray-OneClick 是基于 **Xray-core** 的多协议一键部署脚本，适合在 Debian / Ubuntu（systemd）或 **Alpine Linux（OpenRC）** 上快速安装和维护个人 Xray 节点。
 
 脚本支持 Shadowsocks 2022、VLESS Encryption、VLESS TCP REALITY、VLESS Encryption + XHTTP + FinalMask、VLESS Encryption + XHTTP、VLESS Encryption + FinalMask（sudoku）、SOCKS5、Hysteria2，以及高级协议组合与 Tunnel 中转管理。提供配置备份、服务诊断、配置导出、Xray-core 升级和安全卸载，并支持 stable 和 prerelease 两条 Xray-core 通道。
 
-当前版本：**1.1.25**（与 `VERSION` / `ike-relay version` 一致）
+当前版本：**1.1.26**（与 `VERSION` / `ike version` 一致）
 
 ## 更新管理脚本
 
-主菜单选 **23**，也可以运行 `ike-relay update-script`。管理脚本从本仓库的 `main` 下载，当前 Xray 配置和服务继续使用。
+主菜单选 **23**，也可以运行 `ike update-script`。管理脚本从本仓库的 `main` 下载，当前 Xray 服务继续运行。
 
-已经安装 v1.1.24 的机器以 root 执行下列命令。首次更新完成后，菜单会提供选项 23。
+已经安装旧版的机器以 root 执行下列命令。更新完成后输入 `ike` 打开菜单。如果同名命令已被其他程序使用，更新会提示冲突。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/610841887/substore-override/main/server/xray-oneclick/scripts/bootstrap.sh | sh -s -- update-script
@@ -84,7 +84,7 @@ Alpine 直接使用官方静态 Xray Linux 包（如 `Xray-linux-64.zip`）。�
 ike preflight
 ```
 
-如果尚未安装 `ike-relay`，先按下面的快速安装流程运行脚本。
+如果尚未安装 `ike`，先按下面的快速安装流程运行脚本。
 
 ## 快速安装
 
@@ -118,7 +118,7 @@ bash /root/install.sh
 
 仅下载 `install.sh` 单文件时，脚本会在首次运行期间从 GitHub 自动拉取缺失的 `lib/*.sh` 模块（需 `curl` 或 `wget`）。完整 Git 克隆则自带全部模块，适合离线或开发调试。
 
-安装时会将 `install.sh` 与 `lib/` 同步到 `/usr/local/share/ike-relay/`，并创建 `ike-relay` 快捷命令。
+安装时会将 `install.sh` 与 `lib/` 同步到 `/usr/local/share/ike-relay/`，并创建 `ike` 快捷命令。
 
 安装完成后可直接运行：
 
@@ -277,7 +277,7 @@ ike hysteria2 rotate-cert --sni vpn.example.org --yes
 ike hysteria2 rotate-credentials --yes
 ```
 
-新证书默认使用 `localhost`，也可以给自己的域名或 IPv4 签发带 SAN 的自签证书。需要手动指定落地链接地址时，可用 `ike-relay hysteria2 install --endpoint landing.example.org:8443`。
+新证书默认使用 `localhost`，也可以给自己的域名或 IPv4 签发带 SAN 的自签证书。需要手动指定落地链接地址时，可用 `ike hysteria2 install --endpoint landing.example.org:8443`。
 
 自签部署通过 Hy2 链接携带证书指纹，中转机按该指纹验证落地。Hysteria2 客户端使用 `pinSHA256`，Xray v26.11.9 客户端使用 TLS 字段 `pinnedPeerCertSha256`，该版本已移除 `allowInsecure`。轮换证书后要更新客户端固定指纹，轮换凭据后要更新客户端链接。[Hysteria2 URI 规范](https://v2.hysteria.network/docs/developers/URI-Scheme/)，[Xray TLS 配置](https://github.com/XTLS/Xray-core/blob/v26.11.9/infra/conf/transport_security.go)
 
@@ -802,7 +802,7 @@ OpenRC 日志默认写入 `/var/log/xray-oneclick-relay/access.log` 与 `error.l
 | 安装器模块目录 | `/usr/local/share/ike-relay/lib/` |
 | systemd 服务 | `/etc/systemd/system/xray-oneclick-relay.service` |
 | OpenRC 服务 | `/etc/init.d/xray-oneclick-relay` |
-| 主快捷命令 | `/usr/local/bin/ike-relay` |
+| 主快捷命令 | `/usr/local/bin/ike` |
 
 `installer-state.json` 保存客户端链接所需字段和最近变更信息，应像配置文件一样保护。
 

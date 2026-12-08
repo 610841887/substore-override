@@ -129,7 +129,7 @@ run_uninstall_command() {
     local mode="keep-config"
     local dry_run="false"
     local yes="false"
-    local service_file
+    local service_file shortcut legacy_shortcut="${SHORTCUT_PATH%/*}/ike-relay"
     local -a remove_paths=()
 
     validate_xray_binary_path "$BIN_PATH" || return 1
@@ -158,7 +158,12 @@ run_uninstall_command() {
     done
 
     service_file="$(service_file_path)"
-    remove_paths=("$BIN_PATH" "$SHORTCUT_PATH" "$ASSET_DIR" "$INSTALLER_DIR")
+    remove_paths=("$BIN_PATH" "$ASSET_DIR" "$INSTALLER_DIR")
+    for shortcut in "$SHORTCUT_PATH" "$legacy_shortcut"; do
+        if installer_owns_shortcut "$shortcut"; then
+            remove_paths+=("$shortcut")
+        fi
+    done
     if [[ -f "$service_file" ]]; then
         if grep -q "Managed by Xray-OneClick" "$service_file"; then
             remove_paths+=("$service_file")
@@ -205,6 +210,10 @@ run_uninstall_command() {
     for path in "${remove_paths[@]}"; do
         [[ -e "$path" ]] || continue
         case "$path" in
+            "$SHORTCUT_PATH" | "$legacy_shortcut")
+                installer_owns_shortcut "$path" || continue
+                rm -f -- "$path" || return 1
+                ;;
             "$ASSET_DIR" | "$INSTALLER_DIR" | "$CONFIG_DIR" | "$(log_dir_path)")
                 remove_managed_tree "$path" || return 1
                 ;;

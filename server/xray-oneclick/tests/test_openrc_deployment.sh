@@ -121,7 +121,7 @@ echo "[OK] Hysteria2 经 TLS 证书固定校验及 Salamander 转发真实 HTTP 
 
 sha256sum "$config" "$live_state" "$cert" "$key" >"$WORK_DIR/before"
 original_pid="$(cat /run/xray-oneclick-relay.pid)"
-if ! ike-relay hysteria2 install >"$WORK_DIR/repeat.log" 2>&1; then
+if ! ike hysteria2 install >"$WORK_DIR/repeat.log" 2>&1; then
     sed -E '/链接:|密码:/d' "$WORK_DIR/repeat.log" >&2
     fail "OpenRC Hysteria2 repeat"
 fi

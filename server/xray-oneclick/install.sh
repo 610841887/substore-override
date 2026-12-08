@@ -143,6 +143,9 @@ main() {
     check_os
     detect_arch
     if [[ $# -eq 0 ]]; then
+        if [[ "$IKE_SCRIPT_PATH" == "$INSTALLER_PATH" ]] && installer_owns_shortcut "${SHORTCUT_PATH%/*}/ike-relay"; then
+            with_xray_lock install_shortcut || true
+        fi
         # bootstrap via a pipe needs its controlling terminal for the menu.
         local menu_tty
         if [[ ! -t 0 ]] && { exec {menu_tty}</dev/tty; } 2>/dev/null; then
@@ -215,7 +218,7 @@ run_installer_action() {
             update_xray_core
             ;;
         update-script)
-            [[ $# -eq 1 ]] || { err "用法: ike-relay update-script"; return 1; }
+            [[ $# -eq 1 ]] || { err "用法: ike update-script"; return 1; }
             update_installer_scripts
             ;;
         backup)
