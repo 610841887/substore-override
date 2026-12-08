@@ -102,3 +102,65 @@ EOF
         return 1
     }
 }
+
+update_installer_scripts() (
+    local stage archive members archive_root candidate status module
+    local IKE_INSTALLER_DIR="$INSTALLER_DIR" IKE_SCRIPT_PATH="$INSTALLER_PATH"
+    local source_url="https://codeload.github.com/${IKE_REPOSITORY}/tar.gz/${IKE_REF}"
+
+    [[ ! -L "$INSTALLER_DIR" ]] || {
+        err "[更新脚本] 安装目录是符号链接，无法安全更新。"
+        return 1
+    }
+    mkdir -p "$(dirname "$INSTALLER_DIR")" || return 1
+    stage="$(mktemp -d "${INSTALLER_DIR}.update.XXXXXX")" || return 1
+    trap '
+        status=$?
+        trap - EXIT
+        if ((status != 0)) && [[ -d "$stage/previous" ]]; then
+            if ! { { [[ ! -e "$INSTALLER_DIR" ]] || mv -- "$INSTALLER_DIR" "$stage/failed"; } &&
+                   mv -- "$stage/previous" "$INSTALLER_DIR"; }; then
+                err "[更新脚本] 回滚失败，旧版本保存在 $stage/previous"
+                exit "$status"
+            fi
+        fi
+        remove_managed_tree "$stage" >/dev/null 2>&1 || true
+        exit "$status"
+    ' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    archive="$stage/repository.tar.gz"
+    info "[更新脚本] 正在从 ${IKE_REPOSITORY} 下载 ${IKE_REF}..."
+    if ! download_one_url "$source_url" "$archive" || ! members="$(tar -tzf "$archive")"; then
+        err "[更新脚本] 下载失败或压缩包损坏。"
+        return 1
+    fi
+    archive_root="${members%%/*}"
+    [[ "$archive_root" =~ ^[A-Za-z0-9_.-]+$ && "$archive_root" != "." && "$archive_root" != ".." ]] || return 1
+    candidate="$archive_root${IKE_SUBDIR:+/$IKE_SUBDIR}"
+    if ! tar -xzf "$archive" -C "$stage" "$candidate/install.sh" "$candidate/lib"; then
+        err "[更新脚本] 仓库缺少安装器或模块。"
+        return 1
+    fi
+    candidate="$stage/$candidate"
+    for module in "$candidate/install.sh" "$candidate"/lib/*.sh; do
+        [[ -s "$module" ]] && bash -n "$module" || return 1
+    done
+    # Require a complete archive before publishing and let the new installer check its own module list.
+    if ! IKE_LIB_BOOTSTRAPPED= IKE_LIB_RAW_BASE=file:///dev/null bash "$candidate/install.sh" --help >/dev/null; then
+        err "[更新脚本] 新版本未通过启动检查。"
+        return 1
+    fi
+
+    if cmp -s "$candidate/install.sh" "$INSTALLER_PATH" && diff -qr "$candidate/lib" "$INSTALLER_DIR/lib" >/dev/null; then
+        install_shortcut || return 1
+        ok "[更新脚本] 已经是当前版本。"
+        return 0
+    fi
+    mkdir -p "$INSTALLER_DIR" &&
+        mv -- "$INSTALLER_DIR" "$stage/previous" &&
+        mv -- "$candidate" "$INSTALLER_DIR" &&
+        install_shortcut || return 1
+    ok "[更新脚本] 管理脚本更新完成。"
+)

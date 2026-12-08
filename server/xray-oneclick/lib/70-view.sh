@@ -59,7 +59,7 @@ view_config() {
         ssp="$(echo "$ss_in" | jq -r '.port')"
         ssw="$(echo "$ss_in" | jq -r '.settings.password')"
         ssm="$(echo "$ss_in" | jq -r '.settings.method')"
-        user_info="$(printf '%s' "${ssm}:${ssw}" | b64_url_no_pad)"
+        user_info="$(url_encode "$ssm"):$(url_encode "$ssw")"
 
         echo -e "\n${YELLOW}--- Shadowsocks 2022 ---${PLAIN}"
         echo -e "端口: ${ssp}"

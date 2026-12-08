@@ -33,6 +33,7 @@ Xray-OneClick 命令帮助
   ike export report --output /root/xray-report.txt
   ike export clients --output /root/xray-clients.txt
   ike update
+  ike update-script
   ike backup
   ike endpoint show
   ike endpoint set
@@ -92,8 +93,8 @@ Xray-OneClick 命令帮助
   ike hysteria2 rotate-cert --sni vpn.example.org --yes
   ike hysteria2 rotate-credentials --yes
   ike hysteria2 remove
-  ike hy2-relay set
-  ike hy2-relay show
+  ike relay set
+  ike relay show
   ike view reality
   ike view xhttp
   ike xhttp-reality install

@@ -25,11 +25,12 @@ render_menu() {
     echo -e "${GREEN}15.${PLAIN} 设置链接显示模式 (IPv4/IPv6/双栈)"
     echo -e "${GREEN}16.${PLAIN} 重置密钥/密码（端口不变）"
     echo -e "${RED}17.${PLAIN} 卸载/清理"
-    echo -e "${GREEN}18.${PLAIN} 粘贴 Hy2 链接建立中转或更换落地"
+    echo -e "${GREEN}18.${PLAIN} 粘贴 SS / Hy2 链接建立中转或更换落地"
     echo -e "${GREEN}19.${PLAIN} 开启/关闭增强安全屏蔽"
     echo -e "${GREEN}20.${PLAIN} 导出当前配置备份"
     echo -e "${GREEN}21.${PLAIN} Tunnel 中转管理"
     echo -e "${GREEN}22.${PLAIN} 退出"
+    echo -e "${GREEN}23.${PLAIN} 更新管理脚本"
     echo -e "----------------------------------------------"
 }
 
@@ -37,9 +38,16 @@ show_menu() {
     local choice
     while true; do
         render_menu
-        read -r -p "请输入选项 [1-22]: " choice || return 0
+        read -r -p "请输入选项 [1-23]: " choice || return 0
         case "$choice" in
             22) return 0 ;;
+            23)
+                if with_xray_lock run_menu_choice "$choice"; then
+                    pause_return_menu
+                    [[ -z "${IKE_MODULE_STAGE:-}" ]] || remove_managed_tree "$IKE_MODULE_STAGE"
+                    exec bash "$INSTALLER_PATH"
+                fi
+                ;;
             14 | 15) run_menu_choice "$choice" ;;
             *) with_xray_lock run_menu_choice "$choice" ;;
         esac
@@ -136,7 +144,7 @@ run_menu_choice() {
             uninstall || err "[失败] 卸载/清理未完成，请查看上方错误信息。"
             ;;
         18)
-            run_hy2_relay_command set || err "[失败] Hy2 中转设置未完成，请查看上方错误信息。"
+            run_hy2_relay_command set || err "[失败] 落地中转设置未完成，请查看上方错误信息。"
             ;;
         19)
             configure_enhanced_safety_block || err "[失败] 增强安全屏蔽设置未完成，请查看上方错误信息。"
@@ -146,6 +154,9 @@ run_menu_choice() {
             ;;
         21)
             configure_forward_menu || err "[失败] Tunnel 中转管理未完成，请查看上方错误信息。"
+            ;;
+        23)
+            update_installer_scripts
             ;;
         *) err "错误选项。" ;;
     esac

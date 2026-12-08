@@ -10,13 +10,13 @@
 curl -fsSL https://raw.githubusercontent.com/610841887/substore-override/main/server/xray-oneclick/scripts/bootstrap.sh | sh
 ```
 
-1. **家宽落地机选 13。** 设置 UDP 端口并填写线路机能访问的落地 IP 或域名。这个地址只用于 Hy2 落地链接。复制生成的完整链接，其中包含证书指纹和 Salamander 参数。
-2. **线路 VPS 选 18。** 粘贴 Hy2 落地链接并回车，凭据输入不回显。首次会引导安装 VLESS TCP REALITY。脚本会导出走家宽和直连线路机的两条节点。
+1. **家宽落地机选 2（SS2022）或 13（Hy2）。** SS2022 安装完成后复制 `ss://` 链接。Hy2 会询问线路机能访问的落地 IP 或域名，生成带证书指纹和 Salamander 参数的 `hysteria2://` 链接。
+2. **线路 VPS 选 18。** 粘贴 SS 或 Hy2 落地链接并回车，凭据输入不回显。首次会引导安装 VLESS TCP REALITY。脚本会导出走家宽和直连线路机的两条节点。
 3. **Mihomo 选对应的 YAML 节点条目。** 两条节点共用线路机的入口地址和 TCP 端口，各有独立 UUID。YAML 和 VLESS 链接均包含 REALITY 的 `support-x25519mlkem768` 选项。
-4. **更换落地时在线路机再次选 18。** 粘贴新的 Hy2 链接，已有 VLESS 中转链接可以继续使用。选 14 可重新查看两条节点。
+4. **更换落地或切换协议时在线路机再次选 18。** 粘贴新的 SS 或 Hy2 链接，已有 VLESS 中转节点可以继续使用。选 14 可重新查看两条节点。
 5. **完整卸载选 17 → 12。** 移除本版服务、配置、核心、日志及快捷命令，保留一份权限为 600 的备份。
 
-在云防火墙放行线路机的 VLESS **TCP** 端口和落地机的 Hy2 **UDP** 端口。端口已被现有节点使用时，为本版选择空闲端口。
+在云防火墙放行线路机的 VLESS **TCP** 端口。落地机使用 Hy2 时放行其 **UDP** 端口，使用 SS2022 时在同一端口放行 **TCP 和 UDP**。端口已被现有节点使用时，为本版选择空闲端口。
 
 快捷命令是 `ike-relay`。下文保留的上游命令示例中，将 `ike` 换成 `ike-relay`。本版服务名是 `xray-oneclick-relay`，脚本和配置使用独立目录。
 
@@ -24,7 +24,17 @@ Xray-OneClick 是基于 **Xray-core** 的多协议一键部署脚本，适合在
 
 脚本支持 Shadowsocks 2022、VLESS Encryption、VLESS TCP REALITY、VLESS Encryption + XHTTP + FinalMask、VLESS Encryption + XHTTP、VLESS Encryption + FinalMask（sudoku）、SOCKS5、Hysteria2，以及高级协议组合与 Tunnel 中转管理。提供配置备份、服务诊断、配置导出、Xray-core 升级和安全卸载，并支持 stable 和 prerelease 两条 Xray-core 通道。
 
-当前版本：**1.1.24**（与 `VERSION` / `ike-relay version` 一致）
+当前版本：**1.1.25**（与 `VERSION` / `ike-relay version` 一致）
+
+## 更新管理脚本
+
+主菜单选 **23**，也可以运行 `ike-relay update-script`。管理脚本从本仓库的 `main` 下载，当前 Xray 配置和服务继续使用。
+
+已经安装 v1.1.24 的机器以 root 执行下列命令。首次更新完成后，菜单会提供选项 23。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/610841887/substore-override/main/server/xray-oneclick/scripts/bootstrap.sh | sh -s -- update-script
+```
 
 默认从 XTLS/Xray-core 官方 Releases API 解析最新 Stable。2026-11-21 核对的正式版为 v26.11.9，测试同时覆盖历史基准 v26.3.27。安装时根据实际协议配置检查核心能力。普通 VLESS TCP REALITY 默认使用 `xtls-rprx-vision`，高级 REALITY 组合可通过 `--flow vision` 显式启用。[Xray-core v26.11.9](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9)
 
@@ -185,11 +195,12 @@ XRAY_VERSION=v26.3.27 XRAY_CHANNEL=stable ike xray upgrade
 15. 设置链接显示模式 (IPv4/IPv6/双栈)
 16. 重置密钥/密码（端口不变，覆盖全部 VLESS / REALITY 系列）
 17. 卸载/清理
-18. 粘贴 Hy2 链接建立中转或更换落地
+18. 粘贴 SS / Hy2 链接建立中转或更换落地
 19. 开启/关闭增强安全屏蔽
 20. 导出当前配置备份
 21. Tunnel 中转管理
 22. 退出
+23. 更新管理脚本
 ```
 
 ## 常用命令

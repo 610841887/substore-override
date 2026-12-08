@@ -119,7 +119,7 @@ main() {
             show_version
             return 0
             ;;
-        "" | preflight | view | doctor | smoke | export | xray | migrate | uninstall | update | backup | endpoint | config | service | logs | cnblock | safety | tunnel | forward | reality | xhttp | enc-finalmask | enc-xhttp | hysteria2 | hy2-relay | xhttp-reality | enc-reality | fullstack | bootstrap | test-config-generate) ;;
+        "" | preflight | view | doctor | smoke | export | xray | migrate | uninstall | update | update-script | backup | endpoint | config | service | logs | cnblock | safety | tunnel | forward | reality | xhttp | enc-finalmask | enc-xhttp | hysteria2 | hy2-relay | relay | xhttp-reality | enc-reality | fullstack | bootstrap | test-config-generate) ;;
         *)
             err "[失败] 未知命令: $1"
             echo "运行 ike help 查看可用命令。"
@@ -154,7 +154,7 @@ main() {
     fi
 
     case "$1:${2:-}" in
-        view:* | doctor:* | smoke:* | export:* | logs:* | xray:version | xray: | hysteria2:* | hy2-relay: | hy2-relay:show)
+        view:* | doctor:* | smoke:* | export:* | logs:* | xray:version | xray: | hysteria2:* | hy2-relay: | hy2-relay:show | relay: | relay:show)
             run_installer_action "$@"
             return
             ;;
@@ -174,7 +174,7 @@ main() {
 
 run_installer_action() {
     case "${1:-}" in
-        hy2-relay)
+        relay | hy2-relay)
             shift
             run_hy2_relay_command "$@"
             ;;
@@ -213,6 +213,10 @@ run_installer_action() {
                 return 1
             }
             update_xray_core
+            ;;
+        update-script)
+            [[ $# -eq 1 ]] || { err "用法: ike-relay update-script"; return 1; }
+            update_installer_scripts
             ;;
         backup)
             shift

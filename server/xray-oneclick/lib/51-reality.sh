@@ -605,7 +605,7 @@ install_reality() {
           (.type == "field") and has_defender_tag;
         [.inbounds[]? | select(.tag == $tag).settings.clients[]? | select(.email == $relay_user)] as $relay_clients |
         if ($clients | length) == 0 and ($relay_clients | length) > 0 then
-          error("不能清空正在使用 Hy2 中转的客户端，请先移除 REALITY 入口")
+          error("不能清空正在使用落地中转的客户端，请先移除 REALITY 入口")
         else . end |
         .inbounds = ((.inbounds // []) | map(select(.tag != $tag and .tag != $defender_tag))) |
         .inbounds += [

@@ -465,11 +465,12 @@ test_bootstrap_ref_consistency() {
 }
 
 test_hy2_relay_config_updates() (
-    local pin target old_id latest relay_yaml direct_yaml label
+    local pin target old_id latest relay_yaml direct_yaml label ss_key ss_link ss_target legacy info
     CONFIG_DIR="${TMP_DIR}/hy2-relay"
     CONFIG_FILE="$CONFIG_DIR/config.json"
     STATE_FILE="$CONFIG_DIR/installer-state.json"
     ASSET_DIR="$CONFIG_DIR/assets"
+    XRAY_SERVICE_FILE="$CONFIG_DIR/test.service"
     init_config
     jq -e '(.routing.rules // []) == []' "$CONFIG_FILE" >/dev/null || fail "首装配置引入全局出站屏蔽"
 
@@ -516,6 +517,27 @@ test_hy2_relay_config_updates() (
     render_hy2_relay_config "$CONFIG_DIR/updated.json" "$CONFIG_DIR/repeat.json" "$latest"
     cmp -s "$CONFIG_DIR/updated.json" "$CONFIG_DIR/repeat.json" || fail "相同链接重复导入产生变化"
 
+    ss_key="AAECAwQFBgcICQoLDA0ODw=="
+    ss_link="ss://2022-blake3-aes-128-gcm:$(url_encode "$ss_key")@ss.example:9000/#test"
+    ss_target="$(ss_relay_outbound_from_url "$ss_link")" || fail "不能导入 SIP002 SS2022 链接"
+    jq -e --arg key "$ss_key" '
+       .protocol == "shadowsocks" and
+       .settings == {address: "ss.example", port: 9000, method: "2022-blake3-aes-128-gcm", password: $key}
+    ' <<<"$ss_target" >/dev/null || fail "SS 出站字段错误"
+    legacy="$(printf '2022-blake3-aes-128-gcm:%s' "$ss_key" | b64_url_no_pad)"
+    [[ "$(ss_relay_outbound_from_url "ss://$legacy@ss.example:9000")" == "$ss_target" ]] ||
+        fail "旧版本的 SS2022 链接未能原样导入"
+    legacy="$(printf 'aes-256-gcm:a@b:c@ss.example:9000' | b64_url_no_pad)"
+    ss_relay_outbound_from_url "ss://$legacy" | jq -e '.settings.password == "a@b:c"' >/dev/null ||
+        fail "旧版完整 Base64 SS 链接未能正确导入"
+    if ss_relay_outbound_from_url "ss://aes-256-gcm:secret@ss.example:9000/?plugin=v2ray-plugin" >/dev/null; then
+        fail "不能静默忽略 SS 链接要求的传输插件"
+    fi
+    render_hy2_relay_config "$CONFIG_DIR/updated.json" "$CONFIG_DIR/ss.json" "$ss_target"
+    render_hy2_relay_config "$CONFIG_DIR/ss.json" "$CONFIG_DIR/switched-back.json" "$latest"
+    cmp -s "$CONFIG_DIR/switched-back.json" "$CONFIG_DIR/updated.json" ||
+        fail "在 SS 和 Hy2 间切换改变了入口、UUID 或其他规则"
+
     cp "$CONFIG_DIR/first.json" "$CONFIG_FILE"
     validate_config_file() { return 0; }
     xray_service_is_active() { return 0; }
@@ -529,6 +551,16 @@ test_hy2_relay_config_updates() (
     fi
     cmp -s "$CONFIG_DIR/first.json" "$CONFIG_FILE" || fail "换落地失败后未恢复原配置"
 
+    INIT_SYSTEM=openrc
+    printf '# Managed by Xray-OneClick\ncommand="%s"\ncommand_args="run -c %s"\n' "$BIN_PATH" "$CONFIG_FILE" >"$XRAY_SERVICE_FILE"
+    info="$(run_installer_action relay set <<<"$ss_link")" || fail "中转入口不能应用 SS 落地"
+    jq -e --arg id "$old_id" --arg tag "$HY2_RELAY_TAG" '
+      .outbounds[0].protocol == "freedom" and
+      any(.outbounds[]; .tag == $tag and .protocol == "shadowsocks") and
+      .inbounds[0].settings.clients[1].id == $id
+    ' "$CONFIG_FILE" >/dev/null || fail "切换到 SS 后直连或原中转 UUID 发生变化"
+    [[ "$info" == *'SS 落地地址: ss.example TCP/UDP 9000'* ]] || fail "缺少 SS 落地状态"
+
     [[ "$(build_reality_share_link "$old_id" Xray-Reality-Hy2)" == *'@relay.example:4443?'*'&support-x25519mlkem768=true#'* ]] ||
         fail "客户端链接使用了落地地址或漏了 REALITY ML-KEM 选项"
     direct_yaml="$(build_reality_share_link "" Xray-Reality-Direct yaml)"
@@ -537,7 +569,50 @@ test_hy2_relay_config_updates() (
         jq -e '.server == "relay.example" and .port == 4443 and .["reality-opts"]["support-x25519mlkem768"] == true' <<<"${label#- }" >/dev/null ||
             fail "Mihomo 节点地址或混合密钥交换选项错误"
     done
-    echo "[OK] Hy2 链接解析、直连与家宽中转、改落地、幂等与回滚"
+    echo "[OK] SS 和 Hy2 链接解析、直连与家宽中转、切换落地、幂等与回滚"
+)
+
+test_update_installer_scripts() (
+    local root="${TMP_DIR}/update-script" archived prefix
+    local IKE_REPOSITORY="610841887/substore-override" IKE_REF="main" IKE_SUBDIR="server/xray-oneclick"
+    local IKE_INSTALLER_DIR="$REPO_ROOT" IKE_SCRIPT_PATH="$REPO_ROOT/install.sh"
+    INSTALLER_DIR="$root/installed"
+    INSTALLER_PATH="$INSTALLER_DIR/install.sh"
+    SHORTCUT_PATH="$root/bin/ike-relay"
+    CONFIG_DIR="$root/config"
+    CONFIG_FILE="$CONFIG_DIR/config.json"
+    prefix="substore-override-main/$IKE_SUBDIR"
+    mkdir -p "$root/package/$prefix" "$CONFIG_DIR"
+    printf '%s\n' '{"config":"running"}' >"$CONFIG_FILE"
+    install_shortcut
+    cp -a "$REPO_ROOT/install.sh" "$REPO_ROOT/lib" "$root/package/$prefix/"
+    printf '\n# Fixture update from the repository archive.\n' >>"$root/package/$prefix/lib/81-help.sh"
+    archived="$root/update.tar.gz"
+    tar -czf "$archived" -C "$root/package" substore-override-main
+    download_one_url() {
+        [[ "$1" == "https://codeload.github.com/610841887/substore-override/tar.gz/main" ]] || return 1
+        cp -- "$archived" "$2"
+    }
+    prepare_system() { fail "更新管理脚本时启动了系统部署"; }
+    restart_service() { fail "更新管理脚本时重启了代理服务"; }
+
+    mv() {
+        if [[ "${*: -1}" == "$INSTALLER_DIR" && "$*" == *"/$prefix "* ]]; then return 1; fi
+        command mv "$@"
+    }
+    if run_installer_action update-script >/dev/null 2>&1; then
+        fail "发布失败时脚本更新不应成功"
+    fi
+    cmp -s "$REPO_ROOT/lib/81-help.sh" "$INSTALLER_DIR/lib/81-help.sh" ||
+        fail "发布失败后没有恢复旧版管理脚本"
+    unset -f mv
+
+    run_installer_action update-script >/dev/null || fail "从本仓库更新管理脚本失败"
+    cmp -s "$root/package/$prefix/lib/81-help.sh" "$INSTALLER_DIR/lib/81-help.sh" ||
+        fail "更新后模块不是仓库中的版本"
+    "$SHORTCUT_PATH" --help >/dev/null || fail "更新后快捷命令无法启动"
+    [[ "$(cat "$CONFIG_FILE")" == '{"config":"running"}' ]] || fail "更新管理脚本改变了代理配置"
+    echo "[OK] 本仓库更新来源、失败回滚、快捷命令与配置保留"
 )
 
 test_installer_creates_only_primary_shortcut() {
@@ -606,6 +681,7 @@ test_redacted_report_contains_no_client_credentials
 test_vless_state_is_not_committed_before_apply
 test_bootstrap_ref_consistency
 test_hy2_relay_config_updates
+test_update_installer_scripts
 test_installer_creates_only_primary_shortcut
 test_tunnel_exports_are_unique_and_complete
 echo "[OK] 回归测试全部通过"
