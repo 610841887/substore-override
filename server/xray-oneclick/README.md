@@ -24,7 +24,7 @@ Xray-OneClick 是基于 **Xray-core** 的多协议一键部署脚本，适合在
 
 脚本支持 Shadowsocks 2022、VLESS Encryption、VLESS TCP REALITY、VLESS Encryption + XHTTP + FinalMask、VLESS Encryption + XHTTP、VLESS Encryption + FinalMask（sudoku）、SOCKS5、Hysteria2，以及高级协议组合与 Tunnel 中转管理。提供配置备份、服务诊断、配置导出、Xray-core 升级和安全卸载，并支持 stable 和 prerelease 两条 Xray-core 通道。
 
-当前版本：**1.1.26**（与 `VERSION` / `ike version` 一致）
+当前版本：**1.1.27**（与 `VERSION` / `ike version` 一致）
 
 ## 更新管理脚本
 
@@ -201,6 +201,7 @@ XRAY_VERSION=v26.3.27 XRAY_CHANNEL=stable ike xray upgrade
 21. Tunnel 中转管理
 22. 退出
 23. 更新管理脚本
+24. REALITY SNI 测速
 ```
 
 ## 常用命令
@@ -330,9 +331,12 @@ ike view
 ```bash
 ike reality install
 ike reality install --port 30004 --defender-port 40004 --sni www.abmindustriesgroup.com
+ike reality sni-test
 ike reality show
 ike reality remove
 ```
+
+在线路 VPS 上选菜单 24 测速，或在安装时的 SNI 提示处输入 `test`。脚本检查预设域名及当前 VLESS REALITY 的 SNI 是否支持 TLS 1.3 和 HTTP/2，并按 HTTPS 建连耗时排序。安装时可把测得的域名填入 SNI 提示。单独指定域名可用 `ike reality sni-test www.microsoft.com www.oracle.com`。
 
 默认行为：
 

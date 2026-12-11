@@ -31,6 +31,7 @@ render_menu() {
     echo -e "${GREEN}21.${PLAIN} Tunnel 中转管理"
     echo -e "${GREEN}22.${PLAIN} 退出"
     echo -e "${GREEN}23.${PLAIN} 更新管理脚本"
+    echo -e "${GREEN}24.${PLAIN} REALITY SNI 测速"
     echo -e "----------------------------------------------"
 }
 
@@ -38,7 +39,7 @@ show_menu() {
     local choice
     while true; do
         render_menu
-        read -r -p "请输入选项 [1-23]: " choice || return 0
+        read -r -p "请输入选项 [1-24]: " choice || return 0
         case "$choice" in
             22) return 0 ;;
             23)
@@ -48,7 +49,7 @@ show_menu() {
                     exec bash "$INSTALLER_PATH"
                 fi
                 ;;
-            14 | 15) run_menu_choice "$choice" ;;
+            14 | 15 | 24) run_menu_choice "$choice" ;;
             *) with_xray_lock run_menu_choice "$choice" ;;
         esac
         pause_return_menu
@@ -157,6 +158,9 @@ run_menu_choice() {
             ;;
         23)
             update_installer_scripts
+            ;;
+        24)
+            show_reality_sni_speed
             ;;
         *) err "错误选项。" ;;
     esac

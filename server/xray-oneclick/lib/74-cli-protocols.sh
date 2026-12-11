@@ -5,6 +5,7 @@ show_reality_usage() {
     cat <<'EOF'
 用法:
   ike reality install [--port PORT] [--defender-port PORT] [--sni DOMAIN] [--flow vision|none] [--dry-run] [--yes] [--empty-clients]
+  ike reality sni-test [DOMAIN ...]
   ike reality show
   ike reality remove
   ike view reality
@@ -100,6 +101,10 @@ run_reality_command() {
                 prepare_system || return 1
                 configure_reality "cli" && install_reality
             fi
+            ;;
+        sni-test)
+            shift
+            show_reality_sni_speed "$@"
             ;;
         show | "")
             init_state || return 1

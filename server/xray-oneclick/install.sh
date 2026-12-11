@@ -157,7 +157,7 @@ main() {
     fi
 
     case "$1:${2:-}" in
-        view:* | doctor:* | smoke:* | export:* | logs:* | xray:version | xray: | hysteria2:* | hy2-relay: | hy2-relay:show | relay: | relay:show)
+        view:* | doctor:* | smoke:* | export:* | logs:* | xray:version | xray: | hysteria2:* | hy2-relay: | hy2-relay:show | relay: | relay:show | reality:sni-test)
             run_installer_action "$@"
             return
             ;;

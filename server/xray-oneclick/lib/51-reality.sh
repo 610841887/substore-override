@@ -171,6 +171,51 @@ test_reality_target_tls() {
     fi
 }
 
+show_reality_sni_speed() {
+    local domain current sample seconds http_version
+    local -a domains=("$@") reachable=() failed=()
+
+    if (($# == 0)); then
+        domains=("${REALITY_SNI_CANDIDATES[@]}")
+        if [[ -r "$STATE_FILE" ]] && command -v jq >/dev/null 2>&1 &&
+            current="$(jq -r --arg key "$REALITY_STATE_KEY" '.[$key].server_name // empty' "$STATE_FILE" 2>/dev/null)" &&
+            validate_reality_sni "$current" && [[ " ${domains[*]} " != *" $current "* ]]; then
+            domains+=("$current")
+        fi
+    fi
+    for domain in "${domains[@]}"; do
+        validate_reality_sni "$domain" || {
+            err "[Reality] SNI 域名格式无效: $domain"
+            return 1
+        }
+    done
+    if ! curl -q --version 2>/dev/null | grep -qw HTTP2; then
+        err "[Reality] SNI 测速需要支持 HTTP/2 的 curl。"
+        return 1
+    fi
+
+    info "[Reality] 从本机测试 ${#domains[@]} 个 SNI 的 TLS 1.3 / HTTP/2（每个最多 4 秒）。"
+    for domain in "${domains[@]}"; do
+        if sample="$(LC_ALL=C curl -q --noproxy '*' --silent --head --output /dev/null \
+            --connect-timeout 3 --max-time 4 --tlsv1.3 --http2 \
+            --write-out '%{time_appconnect} %{http_version}' "https://${domain}/")" &&
+            read -r seconds http_version <<<"$sample" &&
+            [[ "$http_version" == 2 && "$seconds" =~ ^[0-9]+\.[0-9]+$ && "$seconds" =~ [1-9] ]]; then
+            reachable+=("$seconds $domain")
+        else
+            failed+=("$domain")
+        fi
+    done
+
+    if ((${#reachable[@]} > 0)); then
+        printf '%s\n' "${reachable[@]}" | LC_ALL=C sort -k1,1n | LC_ALL=C awk '{ printf "  %7.1f ms  %s\n", $1 * 1000, $2 }'
+    fi
+    for domain in "${failed[@]}"; do
+        printf '  不可用      %s\n' "$domain"
+    done
+    ((${#reachable[@]} > 0)) || { err "[Reality] 没有通过 TLS 1.3 / HTTP/2 检查的 SNI。"; return 1; }
+}
+
 ask_or_random_reality_port() {
     local prompt="$1"
     local min="$2"
@@ -250,7 +295,11 @@ ask_or_random_reality_sni() {
     fi
 
     while true; do
-        read -r -p "Reality 伪装域名 SNI (回车随机): " input
+        read -r -p "Reality 伪装域名 SNI (回车随机，输入 test 测速): " input || return 1
+        if [[ "$input" == "test" ]]; then
+            show_reality_sni_speed || true
+            continue
+        fi
         if [[ -z "$input" ]]; then
             index=$((RANDOM % ${#REALITY_SNI_CANDIDATES[@]}))
             domain="${REALITY_SNI_CANDIDATES[$index]}"

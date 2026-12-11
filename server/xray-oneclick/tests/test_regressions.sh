@@ -678,6 +678,42 @@ JSON
     echo "[OK] Tunnel 导出唯一性与完整性"
 )
 
+test_reality_sni_speed_order_and_failures() (
+    local output selected
+    STATE_FILE="${TMP_DIR}/sni-speed.json"
+    REALITY_SNI_CANDIDATES=(slow.example fast.example http1.example down.example)
+    printf '%s\n' '{"vless_reality":{"server_name":"current.example"}}' >"$STATE_FILE"
+
+    curl() {
+        case "${*: -1}" in
+            --version) printf 'Features: HTTP2 SSL\n' ;;
+            https://slow.example/) printf '0.200000 2' ;;
+            https://fast.example/) printf '0.012000 2' ;;
+            https://current.example/) printf '0.004000 2' ;;
+            https://http1.example/) printf '0.001000 1.1' ;;
+            https://down.example/) return 28 ;;
+            *) fail "测速请求了意外的地址" ;;
+        esac
+    }
+
+    output="$(run_menu_choice 24)" || fail "菜单 SNI 测速失败"
+    assert_eq $'current.example\nfast.example\nslow.example' "$(awk '/ ms / {print $NF}' <<<"$output")" "SNI 排序或当前域名有误"
+    [[ "$output" == *"不可用      http1.example"* && "$output" == *"不可用      down.example"* ]] ||
+        fail "测速应区分不支持 HTTP/2 与超时的候选域名"
+    output="$(run_installer_action reality sni-test fast.example)" || fail "命令行 SNI 测速失败"
+    [[ "$output" == *"12.0 ms  fast.example"* ]] || fail "测速没有将秒换算成毫秒"
+    if run_installer_action reality sni-test down.example >/dev/null 2>&1; then
+        fail "全部候选域名失败时应返回错误"
+    fi
+    if run_installer_action reality sni-test https://fast.example/path >/dev/null 2>&1; then
+        fail "SNI 测速不应接受完整网址"
+    fi
+    REALITY_CONFIG_MODE=interactive ask_or_random_reality_sni "" selected >/dev/null <<< $'test\nfast.example' ||
+        fail "SNI 提示测速后应能继续选择域名"
+    assert_eq fast.example "$selected" "测速后选择的 SNI 有误"
+    echo "[OK] REALITY SNI 测速入口、排序和失败状态"
+)
+
 test_migrate_dry_run_and_schema_upgrade
 test_unique_backups_and_safe_removal
 test_xray_binary_replacement_rollback
@@ -694,6 +730,7 @@ test_redacted_report_contains_no_client_credentials
 test_vless_state_is_not_committed_before_apply
 test_bootstrap_ref_consistency
 test_hy2_relay_config_updates
+test_reality_sni_speed_order_and_failures
 test_update_installer_scripts
 test_installer_creates_only_primary_shortcut
 test_tunnel_exports_are_unique_and_complete

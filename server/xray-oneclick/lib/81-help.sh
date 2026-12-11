@@ -64,6 +64,7 @@ Xray-OneClick 命令帮助
   ike reality install --dry-run
   ike reality install --port 30004 --defender-port 40004 --sni www.abmindustriesgroup.com
   ike reality install --port 30004 --defender-port 40004 --sni www.abmindustriesgroup.com --dry-run
+  ike reality sni-test [DOMAIN ...]
   ike reality show
   ike reality remove
   ike xhttp install
