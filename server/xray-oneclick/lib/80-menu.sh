@@ -160,7 +160,7 @@ run_menu_choice() {
             update_installer_scripts
             ;;
         24)
-            show_reality_sni_speed
+            prompt_reality_sni_speed
             ;;
         *) err "错误选项。" ;;
     esac

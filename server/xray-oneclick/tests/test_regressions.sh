@@ -689,6 +689,7 @@ test_reality_sni_speed_order_and_failures() (
             --version) printf 'Features: HTTP2 SSL\n' ;;
             https://slow.example/) printf '0.200000 2' ;;
             https://fast.example/) printf '0.012000 2' ;;
+            https://custom.example/) printf '0.006000 2' ;;
             https://current.example/) printf '0.004000 2' ;;
             https://http1.example/) printf '0.001000 1.1' ;;
             https://down.example/) return 28 ;;
@@ -696,10 +697,12 @@ test_reality_sni_speed_order_and_failures() (
         esac
     }
 
-    output="$(run_menu_choice 24)" || fail "菜单 SNI 测速失败"
+    output="$(run_menu_choice 24 <<< "")" || fail "菜单 SNI 默认测速失败"
     assert_eq $'current.example\nfast.example\nslow.example' "$(awk '/ ms / {print $NF}' <<<"$output")" "SNI 排序或当前域名有误"
     [[ "$output" == *"不可用      http1.example"* && "$output" == *"不可用      down.example"* ]] ||
         fail "测速应区分不支持 HTTP/2 与超时的候选域名"
+    output="$(run_menu_choice 24 <<< 'slow.example, fast.example，custom.example')" || fail "菜单 SNI 自定义测速失败"
+    assert_eq $'custom.example\nfast.example\nslow.example' "$(awk '/ ms / {print $NF}' <<<"$output")" "菜单应只测试输入的域名"
     output="$(run_installer_action reality sni-test fast.example)" || fail "命令行 SNI 测速失败"
     [[ "$output" == *"12.0 ms  fast.example"* ]] || fail "测速没有将秒换算成毫秒"
     if run_installer_action reality sni-test down.example >/dev/null 2>&1; then
@@ -708,8 +711,9 @@ test_reality_sni_speed_order_and_failures() (
     if run_installer_action reality sni-test https://fast.example/path >/dev/null 2>&1; then
         fail "SNI 测速不应接受完整网址"
     fi
-    REALITY_CONFIG_MODE=interactive ask_or_random_reality_sni "" selected >/dev/null <<< $'test\nfast.example' ||
+    REALITY_CONFIG_MODE=interactive ask_or_random_reality_sni "" selected >"${TMP_DIR}/sni-prompt.log" <<< $'test\ncustom.example\nfast.example' ||
         fail "SNI 提示测速后应能继续选择域名"
+    assert_eq custom.example "$(awk '/ ms / {print $NF}' "${TMP_DIR}/sni-prompt.log")" "安装提示应测试输入的域名"
     assert_eq fast.example "$selected" "测速后选择的 SNI 有误"
     echo "[OK] REALITY SNI 测速入口、排序和失败状态"
 )

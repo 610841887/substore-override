@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.1.28 - 2026-12-11
+
+- 主菜单和安装提示的 REALITY SNI 测速支持输入自定义域名。
+
 ## 1.1.27 - 2026-12-11
 
 - REALITY 增加 SNI 测速，可从主菜单、安装时的 SNI 提示或 `ike reality sni-test` 发起。符合 TLS 1.3 和 HTTP/2 的结果按 HTTPS 建连耗时排序。

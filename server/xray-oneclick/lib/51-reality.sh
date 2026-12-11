@@ -216,6 +216,16 @@ show_reality_sni_speed() {
     ((${#reachable[@]} > 0)) || { err "[Reality] 没有通过 TLS 1.3 / HTTP/2 检查的 SNI。"; return 1; }
 }
 
+prompt_reality_sni_speed() {
+    local input
+    local -a domains=()
+
+    read -r -p "输入要测速的 SNI 域名（多个用空格或逗号分隔，回车测默认列表）: " input || return 1
+    input="${input//，/ }"
+    IFS=$' \t' read -r -a domains <<<"${input//,/ }"
+    show_reality_sni_speed "${domains[@]}"
+}
+
 ask_or_random_reality_port() {
     local prompt="$1"
     local min="$2"
@@ -297,7 +307,7 @@ ask_or_random_reality_sni() {
     while true; do
         read -r -p "Reality 伪装域名 SNI (回车随机，输入 test 测速): " input || return 1
         if [[ "$input" == "test" ]]; then
-            show_reality_sni_speed || true
+            prompt_reality_sni_speed || true
             continue
         fi
         if [[ -z "$input" ]]; then
